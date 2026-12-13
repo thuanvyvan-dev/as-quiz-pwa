@@ -8,7 +8,8 @@
 
   let cfg = loadJson(CFG_KEY, {
     apiUrl: "",
-    userId: "",
+    token: "",
+    userId: "Vỹ",
     desiredRetention: 0.92,
     examDate: "",
     newPerDay: 30,
@@ -74,11 +75,12 @@
         changed = true;
       }
     }
-    const usr = params.get("user");
-    if (usr) {
-      cfg.userId = usr.trim();
+    const tok = params.get("token");
+    if (tok) {
+      cfg.token = tok.trim();
       changed = true;
     }
+    cfg.userId = "Vỹ";
     if (changed) {
       saveJson(CFG_KEY, cfg);
       try {
@@ -116,14 +118,14 @@
       REVIEW_NEEDED = cached.review_needed || [];
     }
 
-    if (!cfg.apiUrl) {
-      setSyncBadge("err", "🟠 Chưa cấu hình API");
+    if (!cfg.apiUrl || !cfg.token) {
+      setSyncBadge("err", "🟠 Thiếu API / Token");
       return;
     }
 
     setSyncBadge("busy", "🟡 Đang tải dữ liệu...");
     try {
-      const url = `${cfg.apiUrl}?action=bootstrap&user=${encodeURIComponent(cfg.userId || "")}`;
+      const url = `${cfg.apiUrl}?action=bootstrap&token=${encodeURIComponent(cfg.token)}`;
       const res = await fetch(url, { redirect: "follow" });
       const data = await res.json();
       if (!data.ok) throw new Error(data.error || "API error");
@@ -165,7 +167,8 @@
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify({
           action: "sync",
-          user_id: cfg.userId,
+          token: cfg.token,
+          user_id: "Vỹ",
           states: stateList,
           logs: logList
         }),
@@ -700,7 +703,8 @@
 
   // MODAL & SETUP
   function openSetupModal() {
-    document.getElementById("cfgUser").value = cfg.userId || "";
+    document.getElementById("cfgUser").value = "Vỹ";
+    document.getElementById("cfgToken").value = cfg.token || "";
     document.getElementById("cfgRetention").value = String(cfg.desiredRetention || 0.92);
     document.getElementById("cfgExamDate").value = cfg.examDate || "";
     document.getElementById("cfgNewPerDay").value = cfg.newPerDay || 30;
@@ -709,23 +713,15 @@
 
     updateShareLinkBox();
     document.getElementById("setupModal").classList.add("open");
-
-    if (cfg.apiUrl) {
-      fetch(`${cfg.apiUrl}?action=users`, { redirect: "follow" })
-        .then(r => r.json())
-        .then(d => {
-          if (d.ok && Array.isArray(d.users) && d.users.length) {
-            document.getElementById("existingUsersHint").textContent =
-              "Hồ sơ đang có trên Sheet: " + d.users.map(u => `${u.user_id} (${u.cards})`).join(", ");
-          }
-        }).catch(() => {});
-    }
   }
 
   function updateShareLinkBox() {
     const api = document.getElementById("cfgApiUrl").value.trim() || cfg.apiUrl;
+    const tok = document.getElementById("cfgToken").value.trim() || cfg.token;
     const base = window.location.origin + window.location.pathname;
-    document.getElementById("shareLinkBox").value = api ? `${base}#api=${encodeBase64Url(api)}` : base;
+    document.getElementById("shareLinkBox").value = (api && tok)
+      ? `${base}#api=${encodeBase64Url(api)}&token=${encodeURIComponent(tok)}`
+      : base;
   }
 
   function switchTab(name) {
@@ -737,16 +733,17 @@
 
   async function boot() {
     parseHashParams();
+    cfg.userId = "Vỹ";
     if (cfg.dark) document.body.classList.add("dark");
     loadLocalUserState();
-    document.getElementById("userBadge").textContent = cfg.userId ? `👤 ${cfg.userId}` : "👤 Chưa chọn";
+    document.getElementById("userBadge").textContent = "👤 Vỹ";
 
     await bootstrapFromServer();
     populateCategories();
     updateDashboardStats();
     loadNextStudyCard();
 
-    if (!cfg.userId || !cfg.apiUrl) {
+    if (!cfg.apiUrl || !cfg.token) {
       openSetupModal();
     } else {
       flushSync();
@@ -763,13 +760,15 @@
   document.getElementById("settingsBtn").onclick = openSetupModal;
   document.getElementById("closeModalBtn").onclick = () => document.getElementById("setupModal").classList.remove("open");
   document.getElementById("cfgApiUrl").oninput = updateShareLinkBox;
+  document.getElementById("cfgToken").oninput = updateShareLinkBox;
 
   document.getElementById("saveSetupBtn").onclick = async () => {
-    const u = document.getElementById("cfgUser").value.trim();
     const api = document.getElementById("cfgApiUrl").value.trim();
-    if (!u) return alert("Vui lòng nhập tên người học!");
-    cfg.userId = u;
+    const tok = document.getElementById("cfgToken").value.trim();
+    if (!api || !tok) return alert("Vui lòng nhập đủ API URL và Mã khóa!");
+    cfg.userId = "Vỹ";
     cfg.apiUrl = api;
+    cfg.token = tok;
     cfg.desiredRetention = parseFloat(document.getElementById("cfgRetention").value);
     cfg.examDate = document.getElementById("cfgExamDate").value;
     cfg.newPerDay = Math.max(5, parseInt(document.getElementById("cfgNewPerDay").value || "30", 10));

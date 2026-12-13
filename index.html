@@ -12,7 +12,7 @@
     <header class="topbar">
       <div class="brand">
         <h1>✈️ Aviation FSRS-5</h1>
-        <span class="badge blue" id="userBadge" title="Đổi người học">👤 Chưa chọn</span>
+        <span class="badge blue" id="userBadge">👤 Vỹ</span>
         <span class="badge" id="syncBadge">⏳ Đang kết nối...</span>
       </div>
       <div class="toolbar">
@@ -173,9 +173,12 @@
     <div class="modal-box">
       <h2 style="margin-top:0;" id="modalHeading">⚙️ Thiết lập học tập FSRS-5</h2>
       <div class="form-row">
-        <label>Tên người học (không cần đăng nhập Google):</label>
-        <input type="text" id="cfgUser" placeholder="Ví dụ: Thuan, Minh, Lan..." />
-        <div class="hint" id="existingUsersHint" style="margin-top:4px;"></div>
+        <label>Học viên (khóa riêng 1 người):</label>
+        <input type="text" id="cfgUser" value="Vỹ" readonly />
+      </div>
+      <div class="form-row">
+        <label>Mã khóa (Access Token):</label>
+        <input type="text" id="cfgToken" placeholder="Tự động điền từ link chia sẻ" />
       </div>
       <div class="form-row">
         <label>Mục tiêu ghi nhớ (Desired Retention):</label>
@@ -201,7 +204,7 @@
         <input type="text" id="cfgApiUrl" placeholder="Dán link Web App (/exec) vào đây" />
       </div>
       <div class="form-row" style="border-top:1px solid var(--border); padding-top:10px;">
-        <label>Link 1-click gửi cho bạn học chung (tự gắn API):</label>
+        <label>Link 1-click riêng cho Vỹ (đã gắn API + Token):</label>
         <div style="display:flex; gap:8px;">
           <input type="text" id="shareLinkBox" readonly style="flex:1; font-size:0.8rem;" />
           <button class="small primary" id="copyShareBtn">📋 Copy</button>
