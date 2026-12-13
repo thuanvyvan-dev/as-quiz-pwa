@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aviation Quiz FSRS-5</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <div class="app">
     <header class="topbar">
       <div class="brand">
         <h1>✈️ Aviation FSRS-5</h1>
-        <span class="badge blue" id="userBadge">👤 Vỹ</span>
+        <span class="badge blue" id="userBadge" style="cursor:pointer;" title="Bấm để đổi hoặc thêm người học">👤 Chọn tên ▾</span>
         <span class="badge" id="syncBadge">⏳ Đang kết nối...</span>
       </div>
       <div class="toolbar">
@@ -168,17 +168,33 @@
     </section>
   </div>
 
+  <!-- FIRST-VISIT WELCOME MODAL -->
+  <div class="modal-backdrop" id="welcomeModal">
+    <div class="modal-box">
+      <h2 style="margin-top:0;">✈️ Chào mừng! Nhập tên bạn để bắt đầu</h2>
+      <p class="hint" style="margin-top:0;">Tiến độ FSRS &amp; lịch ôn của mỗi người được lưu tách biệt hoàn toàn trên máy, không bị lẫn với người khác.</p>
+      <div class="form-row">
+        <label>Tên của bạn:</label>
+        <input type="text" id="welcomeNameInput" placeholder="Ví dụ: Vỹ, Minh, Lan..." />
+      </div>
+      <div id="welcomeQuickProfiles" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;"></div>
+      <div style="display:flex; justify-content:flex-end;">
+        <button class="primary" id="welcomeStartBtn">🚀 Bắt đầu học ngay</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ONBOARDING / SETTINGS MODAL -->
   <div class="modal-backdrop" id="setupModal">
     <div class="modal-box">
-      <h2 style="margin-top:0;" id="modalHeading">⚙️ Thiết lập học tập FSRS-5</h2>
+      <h2 style="margin-top:0;" id="modalHeading">⚙️ Hồ sơ &amp; Cài đặt FSRS-5</h2>
       <div class="form-row">
-        <label>Học viên (khóa riêng 1 người):</label>
-        <input type="text" id="cfgUser" value="Vỹ" readonly />
-      </div>
-      <div class="form-row">
-        <label>Mã khóa (Access Token):</label>
-        <input type="text" id="cfgToken" placeholder="Tự động điền từ link chia sẻ" />
+        <label>Đổi / Chọn người học trên máy này (mỗi người 1 tiến độ riêng):</label>
+        <div id="profileChips" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;"></div>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="newProfileInput" placeholder="Nhập tên người học mới..." style="flex:1;" />
+          <button class="small primary" id="addProfileBtn">+ Thêm / Chuyển</button>
+        </div>
       </div>
       <div class="form-row">
         <label>Mục tiêu ghi nhớ (Desired Retention):</label>
@@ -200,25 +216,27 @@
         <label><input type="checkbox" id="cfgStrict" checked /> Học kỹ 2 bước cho câu mới (Strict Learning: trả lời đúng 2 lần mới lên Review)</label>
       </div>
       <div class="form-row" id="apiUrlRow">
-        <label>API Endpoint (Google Apps Script URL):</label>
-        <input type="text" id="cfgApiUrl" placeholder="Dán link Web App (/exec) vào đây" />
+        <label>API Endpoint &amp; Token (tùy chọn — chỉ dùng nếu đồng bộ Google Sheet):</label>
+        <input type="text" id="cfgApiUrl" placeholder="Dán link Web App (/exec) vào đây" style="margin-bottom:6px;" />
+        <input type="text" id="cfgToken" placeholder="Mã khóa (Token)" />
       </div>
       <div class="form-row" style="border-top:1px solid var(--border); padding-top:10px;">
-        <label>Link 1-click riêng cho Vỹ (đã gắn API + Token):</label>
+        <label>Link chia sẻ nhanh cho nhóm bạn (mở lên tự nhập tên &amp; học riêng):</label>
         <div style="display:flex; gap:8px;">
           <input type="text" id="shareLinkBox" readonly style="flex:1; font-size:0.8rem;" />
           <button class="small primary" id="copyShareBtn">📋 Copy</button>
         </div>
       </div>
       <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:14px;">
-        <div style="display:flex; gap:6px;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button class="small" id="exportBackupBtn">⬇️ Xuất JSON</button>
           <button class="small" id="importBackupBtn">⬆️ Nhập JSON</button>
+          <button class="small" id="resetUserBtn" style="color:var(--red);">🗑️ Xóa tiến độ của riêng tôi</button>
           <input type="file" id="importBackupFile" accept=".json" class="hidden" />
         </div>
         <div style="display:flex; gap:8px;">
           <button id="closeModalBtn">Đóng</button>
-          <button class="primary" id="saveSetupBtn">💾 Lưu &amp; Bắt đầu</button>
+          <button class="primary" id="saveSetupBtn">💾 Lưu cài đặt</button>
         </div>
       </div>
     </div>
@@ -232,8 +250,8 @@
       caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
     }
   </script>
-  <script src="quiz_data.js?v=5"></script>
-  <script src="fsrs.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="quiz_data.js?v=6"></script>
+  <script src="fsrs.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

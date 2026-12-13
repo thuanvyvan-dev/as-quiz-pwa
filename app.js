@@ -2,22 +2,30 @@
   "use strict";
 
   const CFG_KEY = "as_fsrs_cfg_v1";
+  const PROFILES_KEY = "as_fsrs_profiles_v1";
+  const ACTIVE_USER_KEY = "as_fsrs_active_user_v1";
   const DATA_CACHE_KEY = "as_fsrs_data_cache_v1";
   const STATE_PREFIX = "as_fsrs_user_state_v1::";
   const QUEUE_PREFIX = "as_fsrs_sync_queue_v1::";
+  const USER_CFG_PREFIX = "as_fsrs_user_cfg_v1::";
 
-  let cfg = loadJson(CFG_KEY, {
-    apiUrl: "",
-    token: "",
-    userId: "Vỹ",
+  const DEFAULT_USER_CFG = {
     desiredRetention: 0.92,
     examDate: "",
     newPerDay: 30,
     strictLearning: true,
     activeRecall: false,
-    shuffleOptions: true,
+    shuffleOptions: true
+  };
+
+  let cfg = loadJson(CFG_KEY, {
+    apiUrl: "",
+    token: "",
     dark: false
   });
+
+  let activeUser = localStorage.getItem(ACTIVE_USER_KEY) || "";
+  let userCfg = { ...DEFAULT_USER_CFG };
 
   let QUESTIONS = [];
   let REVIEW_NEEDED = [];
@@ -26,7 +34,6 @@
   let syncTimer = null;
   let isSyncing = false;
   let lastBootstrapOk = false;
-  let lastBootstrapError = "";
 
   // Study runtime
   let studyQueue = [];
@@ -53,9 +60,30 @@
     localStorage.setItem(key, JSON.stringify(val));
   }
 
+  function userSlug(name) {
+    return String(name || "guest").trim().toLowerCase();
+  }
+
+  function getProfiles() {
+    const list = loadJson(PROFILES_KEY, []);
+    return Array.isArray(list) ? list : [];
+  }
+
+  function ensureProfile(name) {
+    const clean = String(name || "").trim();
+    if (!clean) return "";
+    const profiles = getProfiles();
+    const slug = userSlug(clean);
+    const existing = profiles.find(p => userSlug(p) === slug);
+    if (existing) return existing;
+    profiles.push(clean);
+    saveJson(PROFILES_KEY, profiles);
+    return clean;
+  }
+
   function decodeBase64Url(b64u) {
     try {
-      const b64 = b64u.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64u.length + 3) % 4);
+      const b64 = b64u.replace(/-/g, "+").replace(/\//g, "/") + "===".slice((b64u.length + 3) % 4);
       return decodeURIComponent(escape(atob(b64)));
     } catch { return ""; }
   }
@@ -64,47 +92,113 @@
     return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
 
-  function parseHashParams() {
+  function parseUrlParams() {
+    let urlUser = "";
+    const searchParams = new URLSearchParams(window.location.search || "");
+    if (searchParams.get("user")) {
+      urlUser = searchParams.get("user").trim();
+    }
+
     const hash = window.location.hash || "";
-    if (!hash || hash.length < 2) return;
-    const params = new URLSearchParams(hash.slice(1));
-    let changed = false;
-    const apiB64 = params.get("api");
-    if (apiB64) {
-      const decoded = decodeBase64Url(apiB64);
-      if (decoded.startsWith("http")) {
-        cfg.apiUrl = decoded;
+    if (hash && hash.length >= 2) {
+      const params = new URLSearchParams(hash.slice(1));
+      let changed = false;
+      const apiB64 = params.get("api");
+      if (apiB64) {
+        const decoded = decodeBase64Url(apiB64);
+        if (decoded.startsWith("http")) {
+          cfg.apiUrl = decoded;
+          changed = true;
+        }
+      }
+      const tok = params.get("token");
+      if (tok) {
+        cfg.token = tok.trim();
         changed = true;
       }
+      if (params.get("user")) {
+        urlUser = params.get("user").trim();
+      }
+      if (changed) {
+        saveJson(CFG_KEY, cfg);
+        try {
+          history.replaceState(null, "", window.location.pathname + window.location.search);
+        } catch {}
+      }
     }
-    const tok = params.get("token");
-    if (tok) {
-      cfg.token = tok.trim();
-      changed = true;
-    }
-    cfg.userId = "Vỹ";
-    if (changed) {
-      saveJson(CFG_KEY, cfg);
-      try {
-        history.replaceState(null, "", window.location.pathname + window.location.search);
-      } catch {}
+
+    if (urlUser) {
+      activeUser = ensureProfile(urlUser);
+      localStorage.setItem(ACTIVE_USER_KEY, activeUser);
+    } else if (activeUser) {
+      activeUser = ensureProfile(activeUser);
     }
   }
 
-  function stateStorageKey() {
-    return STATE_PREFIX + (cfg.userId || "guest").toLowerCase();
+  function stateStorageKey(name = activeUser) {
+    return STATE_PREFIX + userSlug(name);
   }
-  function queueStorageKey() {
-    return QUEUE_PREFIX + (cfg.userId || "guest").toLowerCase();
+  function queueStorageKey(name = activeUser) {
+    return QUEUE_PREFIX + userSlug(name);
+  }
+  function userCfgStorageKey(name = activeUser) {
+    return USER_CFG_PREFIX + userSlug(name);
   }
 
   function loadLocalUserState() {
+    if (!activeUser) {
+      cardsMap = {};
+      syncQueue = { states: {}, logs: [] };
+      userCfg = { ...DEFAULT_USER_CFG };
+      return;
+    }
     cardsMap = loadJson(stateStorageKey(), {});
     syncQueue = loadJson(queueStorageKey(), { states: {}, logs: [] });
+    userCfg = { ...DEFAULT_USER_CFG, ...loadJson(userCfgStorageKey(), {}) };
   }
+
   function saveLocalUserState() {
+    if (!activeUser) return;
     saveJson(stateStorageKey(), cardsMap);
     saveJson(queueStorageKey(), syncQueue);
+  }
+
+  function saveUserCfg() {
+    if (!activeUser) return;
+    saveJson(userCfgStorageKey(), userCfg);
+  }
+
+  function updateUserUI() {
+    document.getElementById("userBadge").textContent = activeUser ? `👤 ${activeUser} ▾` : "👤 Chọn tên ▾";
+    document.getElementById("activeRecallBtn").textContent = `🙈 Che đáp án: ${userCfg.activeRecall ? "BẬT" : "TẮT"}`;
+    document.getElementById("shuffleOptBtn").textContent = `🔀 Trộn A/B/C/D: ${userCfg.shuffleOptions ? "BẬT" : "TẮT"}`;
+    document.getElementById("resetUserBtn").textContent = activeUser ? `🗑️ Xóa tiến độ của ${activeUser}` : "🗑️ Xóa tiến độ";
+  }
+
+  function switchUser(name) {
+    const resolved = ensureProfile(name);
+    if (!resolved) return;
+    saveLocalUserState();
+    saveUserCfg();
+
+    activeUser = resolved;
+    localStorage.setItem(ACTIVE_USER_KEY, activeUser);
+    loadLocalUserState();
+
+    // Reset transient study UI state so zero data leaks between profiles
+    currentItem = null;
+    cramMode = false;
+    leechOnly = false;
+    extraNewUnlocked = 0;
+    document.getElementById("cramBtn").classList.remove("primary");
+    document.getElementById("leechToggleBtn").classList.remove("primary");
+
+    updateUserUI();
+    updateDashboardStats();
+    loadNextStudyCard();
+    if (!document.getElementById("tab-analytics").classList.contains("hidden")) {
+      renderAnalytics();
+    }
   }
 
   function setSyncBadge(mode, text) {
@@ -127,16 +221,15 @@
       REVIEW_NEEDED = cached.review_needed || [];
     }
 
-    if (!cfg.apiUrl || !cfg.token) {
+    if (!cfg.apiUrl || !cfg.token || !activeUser) {
       lastBootstrapOk = false;
-      lastBootstrapError = "";
-      setSyncBadge("ok", `💾 Lưu trên máy (${QUESTIONS.length} câu)`);
+      setSyncBadge("ok", `💾 Lưu riêng trên máy (${QUESTIONS.length} câu)`);
       return;
     }
 
     setSyncBadge("busy", "🟡 Đang kết nối Sheet...");
     try {
-      const url = `${cfg.apiUrl}?action=bootstrap&token=${encodeURIComponent(cfg.token)}`;
+      const url = `${cfg.apiUrl}?action=bootstrap&token=${encodeURIComponent(cfg.token)}&user=${encodeURIComponent(activeUser)}`;
       const res = await fetch(url, { redirect: "follow" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const txt = await res.text();
@@ -144,12 +237,10 @@
       if (!data.ok) throw new Error(data.error || "API error");
 
       lastBootstrapOk = true;
-      lastBootstrapError = "";
       if (Array.isArray(data.questions) && data.questions.length) QUESTIONS = data.questions;
       if (Array.isArray(data.review_needed)) REVIEW_NEEDED = data.review_needed;
       saveJson(DATA_CACHE_KEY, { questions: QUESTIONS, review_needed: REVIEW_NEEDED, ts: Date.now() });
 
-      // Merge server FSRS states (newest updated_at wins)
       for (const s of data.states || []) {
         const local = cardsMap[s.question_id];
         if (!local || (s.updated_at || 0) > (local.updated_at || 0)) {
@@ -160,15 +251,14 @@
       const pendingCount = Object.keys(syncQueue.states).length + syncQueue.logs.length;
       setSyncBadge(pendingCount ? "busy" : "ok", pendingCount ? `🟡 Chờ đồng bộ (${pendingCount})` : "🟢 Đã đồng bộ Sheet");
     } catch (err) {
-      console.warn("Bootstrap fallback to bundled:", err);
+      console.warn("Bootstrap fallback to local:", err);
       lastBootstrapOk = false;
-      lastBootstrapError = err.message || "";
-      setSyncBadge("ok", `💾 Lưu trên máy (${QUESTIONS.length} câu)`);
+      setSyncBadge("ok", `💾 Lưu riêng trên máy (${QUESTIONS.length} câu)`);
     }
   }
 
   async function flushSync() {
-    if (!cfg.apiUrl || !cfg.userId || isSyncing) return;
+    if (!cfg.apiUrl || !cfg.token || !activeUser || isSyncing) return;
     const stateList = Object.values(syncQueue.states);
     const logList = [...syncQueue.logs];
     if (!stateList.length && !logList.length) {
@@ -186,7 +276,7 @@
         body: JSON.stringify({
           action: "sync",
           token: cfg.token,
-          user_id: "Vỹ",
+          user_id: activeUser,
           states: stateList,
           logs: logList
         }),
@@ -205,8 +295,8 @@
       saveLocalUserState();
       setSyncBadge("ok", "🟢 Đã đồng bộ Sheet");
     } catch (err) {
-      console.warn("Sync error:", err);
-      setSyncBadge("err", `🟠 Offline (${stateList.length} chờ lưu)`);
+      console.warn("Sync fallback to local:", err);
+      setSyncBadge("ok", `💾 Lưu riêng trên máy (${QUESTIONS.length} câu)`);
     } finally {
       isSyncing = false;
     }
@@ -262,14 +352,14 @@
         if (FSRS.isLeech(c)) leech++;
       }
     }
-    const newLimit = (cfg.newPerDay || 30) + extraNewUnlocked;
+    const newLimit = (userCfg.newPerDay || 30) + extraNewUnlocked;
     const newLeft = Math.min(newTotal, Math.max(0, newLimit - todayReviewedNewCount()));
     document.getElementById("stDue").textContent = due;
     document.getElementById("stNewLeft").textContent = newLeft;
     document.getElementById("stMature").textContent = `${mature}/${QUESTIONS.length}`;
     document.getElementById("stLeech").textContent = leech;
 
-    const targetDate = cfg.examDate || (now + 7 * 86400000);
+    const targetDate = userCfg.examDate || (now + 7 * 86400000);
     document.getElementById("stReadiness").textContent = FSRS.predictExamReadiness(allCards, targetDate, now) + "%";
   }
 
@@ -308,7 +398,7 @@
     learningDue.sort((a, b) => a.due - b.due);
     reviewDue.sort((a, b) => a.r - b.r);
 
-    const newLimit = (cfg.newPerDay || 30) + extraNewUnlocked;
+    const newLimit = (userCfg.newPerDay || 30) + extraNewUnlocked;
     const newAllowance = Math.max(0, newLimit - todayReviewedNewCount());
 
     studyQueue = [
@@ -344,9 +434,7 @@
     fsrsPanel.classList.add("hidden");
 
     if (!QUESTIONS.length) {
-      qEl.textContent = !cfg.apiUrl || !cfg.token
-        ? "Vui lòng mở Cài đặt để nhập API URL và Token, hoặc mở bằng link chia sẻ."
-        : `Không tải được dữ liệu từ Google Sheet: ${lastBootstrapError || "Chưa có dữ liệu"}`;
+      qEl.textContent = "Đang chờ dữ liệu câu hỏi...";
       optsEl.innerHTML = "";
       doneBox.classList.add("hidden");
       cover.classList.add("hidden");
@@ -367,7 +455,7 @@
     doneBox.classList.add("hidden");
     const q = studyQueue[0];
     const card = getCard(q.id);
-    const displayOptions = cfg.shuffleOptions ? shuffle(q.options) : [...q.options];
+    const displayOptions = userCfg.shuffleOptions ? shuffle(q.options) : [...q.options];
 
     currentItem = {
       q,
@@ -375,7 +463,7 @@
       displayOptions,
       answered: false,
       isCorrect: false,
-      revealed: !cfg.activeRecall,
+      revealed: !userCfg.activeRecall,
       startedAt: Date.now()
     };
 
@@ -446,9 +534,9 @@
     grid.innerHTML = "";
 
     const previews = FSRS.previewIntervals(card, Date.now(), {
-      desiredRetention: cfg.desiredRetention,
-      examDate: cfg.examDate,
-      strictLearning: cfg.strictLearning
+      desiredRetention: userCfg.desiredRetention,
+      examDate: userCfg.examDate,
+      strictLearning: userCfg.strictLearning
     });
 
     const meta = [
@@ -473,16 +561,20 @@
 
   function submitFsrsRating(rating) {
     if (!currentItem || !currentItem.answered) return;
+    if (!activeUser) {
+      openWelcomeModal();
+      return;
+    }
     const now = Date.now();
     const { q, card, isCorrect, startedAt } = currentItem;
     const next = FSRS.scheduleCard(card, rating, now, {
-      desiredRetention: cfg.desiredRetention,
-      examDate: cfg.examDate,
-      strictLearning: cfg.strictLearning
+      desiredRetention: userCfg.desiredRetention,
+      examDate: userCfg.examDate,
+      strictLearning: userCfg.strictLearning
     });
     const updated = {
       ...next,
-      user_id: cfg.userId,
+      user_id: activeUser,
       question_id: q.id,
       bookmarked: Boolean(card.bookmarked),
       updated_at: now
@@ -491,7 +583,7 @@
     syncQueue.states[q.id] = updated;
     syncQueue.logs.push({
       timestamp: new Date(now).toISOString(),
-      user_id: cfg.userId,
+      user_id: activeUser,
       question_id: q.id,
       rating,
       is_correct: isCorrect,
@@ -582,11 +674,11 @@
       wrongList.forEach(q => {
         const prev = getCard(q.id);
         const next = FSRS.scheduleCard(prev, FSRS.RATING.AGAIN, now, {
-          desiredRetention: cfg.desiredRetention,
-          examDate: cfg.examDate,
-          strictLearning: cfg.strictLearning
+          desiredRetention: userCfg.desiredRetention,
+          examDate: userCfg.examDate,
+          strictLearning: userCfg.strictLearning
         });
-        const upd = { ...next, user_id: cfg.userId, question_id: q.id, bookmarked: Boolean(prev.bookmarked), updated_at: now };
+        const upd = { ...next, user_id: activeUser, question_id: q.id, bookmarked: Boolean(prev.bookmarked), updated_at: now };
         cardsMap[q.id] = upd;
         syncQueue.states[q.id] = upd;
       });
@@ -721,16 +813,62 @@
     });
   }
 
-  // MODAL & SETUP
-  function openSetupModal() {
-    document.getElementById("cfgUser").value = "Vỹ";
-    document.getElementById("cfgToken").value = cfg.token || "";
-    document.getElementById("cfgRetention").value = String(cfg.desiredRetention || 0.92);
-    document.getElementById("cfgExamDate").value = cfg.examDate || "";
-    document.getElementById("cfgNewPerDay").value = cfg.newPerDay || 30;
-    document.getElementById("cfgStrict").checked = cfg.strictLearning !== false;
-    document.getElementById("cfgApiUrl").value = cfg.apiUrl || "";
+  // WELCOME & SETUP MODALS
+  function openWelcomeModal() {
+    const box = document.getElementById("welcomeQuickProfiles");
+    box.innerHTML = "";
+    getProfiles().forEach(p => {
+      const b = document.createElement("button");
+      b.className = "small";
+      const st = loadJson(stateStorageKey(p), {});
+      const doneCount = Object.keys(st).length;
+      b.textContent = `👤 ${p} (${doneCount}/${QUESTIONS.length})`;
+      b.onclick = () => {
+        switchUser(p);
+        document.getElementById("welcomeModal").classList.remove("open");
+      };
+      box.appendChild(b);
+    });
+    document.getElementById("welcomeModal").classList.add("open");
+    setTimeout(() => document.getElementById("welcomeNameInput").focus(), 50);
+  }
 
+  function renderProfileChips() {
+    const box = document.getElementById("profileChips");
+    box.innerHTML = "";
+    const profiles = getProfiles();
+    if (!profiles.length) {
+      box.innerHTML = '<span class="hint">Chưa có hồ sơ nào trên máy.</span>';
+      return;
+    }
+    profiles.forEach(p => {
+      const isAct = userSlug(p) === userSlug(activeUser);
+      const st = loadJson(stateStorageKey(p), {});
+      const doneCount = Object.keys(st).length;
+      const b = document.createElement("button");
+      b.className = "small" + (isAct ? " primary" : "");
+      b.textContent = `${isAct ? "✓ " : ""}${p} (${doneCount}/${QUESTIONS.length})`;
+      b.onclick = () => {
+        switchUser(p);
+        renderProfileChips();
+        fillUserCfgFields();
+      };
+      box.appendChild(b);
+    });
+  }
+
+  function fillUserCfgFields() {
+    document.getElementById("cfgRetention").value = String(userCfg.desiredRetention || 0.92);
+    document.getElementById("cfgExamDate").value = userCfg.examDate || "";
+    document.getElementById("cfgNewPerDay").value = userCfg.newPerDay || 30;
+    document.getElementById("cfgStrict").checked = userCfg.strictLearning !== false;
+  }
+
+  function openSetupModal() {
+    renderProfileChips();
+    fillUserCfgFields();
+    document.getElementById("cfgApiUrl").value = cfg.apiUrl || "";
+    document.getElementById("cfgToken").value = cfg.token || "";
     updateShareLinkBox();
     document.getElementById("setupModal").classList.add("open");
   }
@@ -752,12 +890,10 @@
   }
 
   async function boot() {
-    parseHashParams();
-    cfg.userId = "Vỹ";
-    saveJson(CFG_KEY, cfg);
+    parseUrlParams();
     if (cfg.dark) document.body.classList.add("dark");
     loadLocalUserState();
-    document.getElementById("userBadge").textContent = "👤 Vỹ";
+    updateUserUI();
 
     if (Array.isArray(window.BUNDLED_QUIZ_DATA) && window.BUNDLED_QUIZ_DATA.length) {
       QUESTIONS = window.BUNDLED_QUIZ_DATA;
@@ -768,6 +904,10 @@
     populateCategories();
     updateDashboardStats();
     loadNextStudyCard();
+
+    if (!activeUser) {
+      openWelcomeModal();
+    }
 
     await bootstrapFromServer();
     populateCategories();
@@ -787,22 +927,48 @@
   document.getElementById("cfgApiUrl").oninput = updateShareLinkBox;
   document.getElementById("cfgToken").oninput = updateShareLinkBox;
 
+  document.getElementById("welcomeStartBtn").onclick = () => {
+    const val = document.getElementById("welcomeNameInput").value.trim();
+    if (!val) return alert("Vui lòng nhập tên của bạn để lưu tiến độ riêng!");
+    switchUser(val);
+    document.getElementById("welcomeModal").classList.remove("open");
+  };
+  document.getElementById("welcomeNameInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") document.getElementById("welcomeStartBtn").click();
+  });
+
+  document.getElementById("addProfileBtn").onclick = () => {
+    const val = document.getElementById("newProfileInput").value.trim();
+    if (!val) return;
+    switchUser(val);
+    document.getElementById("newProfileInput").value = "";
+    renderProfileChips();
+    fillUserCfgFields();
+  };
+
+  document.getElementById("resetUserBtn").onclick = () => {
+    if (!activeUser) return;
+    if (!confirm(`Xóa toàn bộ tiến độ FSRS của riêng "${activeUser}"? Các người học khác không bị ảnh hưởng.`)) return;
+    localStorage.removeItem(stateStorageKey());
+    localStorage.removeItem(queueStorageKey());
+    loadLocalUserState();
+    renderProfileChips();
+    updateDashboardStats();
+    loadNextStudyCard();
+  };
+
   document.getElementById("saveSetupBtn").onclick = async () => {
-    const api = document.getElementById("cfgApiUrl").value.trim();
-    const tok = document.getElementById("cfgToken").value.trim();
-    if (!api || !tok) return alert("Vui lòng nhập đủ API URL và Mã khóa!");
-    cfg.userId = "Vỹ";
-    cfg.apiUrl = api;
-    cfg.token = tok;
-    cfg.desiredRetention = parseFloat(document.getElementById("cfgRetention").value);
-    cfg.examDate = document.getElementById("cfgExamDate").value;
-    cfg.newPerDay = Math.max(5, parseInt(document.getElementById("cfgNewPerDay").value || "30", 10));
-    cfg.strictLearning = document.getElementById("cfgStrict").checked;
+    cfg.apiUrl = document.getElementById("cfgApiUrl").value.trim();
+    cfg.token = document.getElementById("cfgToken").value.trim();
     saveJson(CFG_KEY, cfg);
 
-    document.getElementById("userBadge").textContent = `👤 ${cfg.userId}`;
+    userCfg.desiredRetention = parseFloat(document.getElementById("cfgRetention").value);
+    userCfg.examDate = document.getElementById("cfgExamDate").value;
+    userCfg.newPerDay = Math.max(5, parseInt(document.getElementById("cfgNewPerDay").value || "30", 10));
+    userCfg.strictLearning = document.getElementById("cfgStrict").checked;
+    saveUserCfg();
+
     document.getElementById("setupModal").classList.remove("open");
-    loadLocalUserState();
     await bootstrapFromServer();
     populateCategories();
     loadNextStudyCard();
@@ -831,15 +997,15 @@
     loadNextStudyCard();
   };
   document.getElementById("activeRecallBtn").onclick = (e) => {
-    cfg.activeRecall = !cfg.activeRecall;
-    saveJson(CFG_KEY, cfg);
-    e.target.textContent = `🙈 Che đáp án: ${cfg.activeRecall ? "BẬT" : "TẮT"}`;
+    userCfg.activeRecall = !userCfg.activeRecall;
+    saveUserCfg();
+    updateUserUI();
     loadNextStudyCard();
   };
   document.getElementById("shuffleOptBtn").onclick = (e) => {
-    cfg.shuffleOptions = !cfg.shuffleOptions;
-    saveJson(CFG_KEY, cfg);
-    e.target.textContent = `🔀 Trộn A/B/C/D: ${cfg.shuffleOptions ? "BẬT" : "TẮT"}`;
+    userCfg.shuffleOptions = !userCfg.shuffleOptions;
+    saveUserCfg();
+    updateUserUI();
     loadNextStudyCard();
   };
   document.getElementById("cramBtn").onclick = (e) => {
@@ -878,10 +1044,10 @@
   document.getElementById("lookupType").onchange = renderLookup;
 
   document.getElementById("exportBackupBtn").onclick = () => {
-    const blob = new Blob([JSON.stringify({ cfg, cardsMap }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ userId: activeUser, userCfg, cardsMap }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `fsrs_backup_${cfg.userId || "user"}.json`;
+    a.download = `fsrs_backup_${activeUser || "user"}.json`;
     a.click();
   };
   document.getElementById("importBackupBtn").onclick = () => document.getElementById("importBackupFile").click();
@@ -893,9 +1059,11 @@
       try {
         const d = JSON.parse(r.result);
         if (d.cardsMap) cardsMap = d.cardsMap;
+        if (d.userCfg) { userCfg = { ...DEFAULT_USER_CFG, ...d.userCfg }; saveUserCfg(); }
         saveLocalUserState();
+        updateUserUI();
         loadNextStudyCard();
-        alert("Đã nhập bản sao lưu!");
+        alert(`Đã nhập bản sao lưu cho ${activeUser || "học viên"}!`);
       } catch { alert("File JSON không hợp lệ."); }
     };
     r.readAsText(f);
@@ -904,6 +1072,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
     if (document.getElementById("setupModal").classList.contains("open")) return;
+    if (document.getElementById("welcomeModal").classList.contains("open")) return;
     if (document.getElementById("tab-study").classList.contains("hidden") || !currentItem) return;
 
     if (!currentItem.revealed && e.key === " ") {
