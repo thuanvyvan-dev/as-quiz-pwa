@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aviation Quiz FSRS-5</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>✈️ Aviation FSRS-5</h1>
+        <span class="badge blue" id="userBadge" title="Đổi người học">👤 Chưa chọn</span>
+        <span class="badge" id="syncBadge">⏳ Đang kết nối...</span>
+      </div>
+      <div class="toolbar">
+        <button class="small" id="syncNowBtn">☁️ Đồng bộ</button>
+        <button class="small" id="settingsBtn">⚙️ Cài đặt &amp; Link chia sẻ</button>
+        <button class="small" id="themeBtn">🌓</button>
+      </div>
+    </header>
+
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-label">Cần ôn ngay (Due)</div><div class="stat-val" id="stDue">0</div></div>
+      <div class="stat-card"><div class="stat-label">Câu mới hôm nay</div><div class="stat-val" id="stNewLeft">0</div></div>
+      <div class="stat-card"><div class="stat-label">Đã thuộc (S ≥ 7d)</div><div class="stat-val" id="stMature">0</div></div>
+      <div class="stat-card"><div class="stat-label">Hay quên (Leech)</div><div class="stat-val" id="stLeech">0</div></div>
+      <div class="stat-card"><div class="stat-label">Độ sẵn sàng thi</div><div class="stat-val" id="stReadiness">0%</div></div>
+    </div>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="study">🧠 Học FSRS</button>
+      <button class="tab-btn" data-tab="exam">📝 Thi Thử</button>
+      <button class="tab-btn" data-tab="analytics">📊 Phân Tích Trí Nhớ</button>
+      <button class="tab-btn" data-tab="lookup">🔍 Tra Cứu &amp; Đối Chiếu</button>
+    </nav>
+
+    <!-- TAB 1: STUDY FSRS -->
+    <section id="tab-study">
+      <div class="filters">
+        <select id="studyCategory">
+          <option value="all">Tất cả chuyên đề</option>
+        </select>
+        <button class="small" id="leechToggleBtn">🩸 Chỉ câu hay quên</button>
+        <button class="small" id="activeRecallBtn">🙈 Che đáp án: TẮT</button>
+        <button class="small" id="shuffleOptBtn">🔀 Trộn A/B/C/D: BẬT</button>
+        <button class="small" id="cramBtn">⚡ Ôn sớm (Cram)</button>
+      </div>
+
+      <div class="card" id="studyCard">
+        <div class="q-header">
+          <div class="q-meta" id="studyMeta"></div>
+          <div class="q-meta" id="studyRightMeta"></div>
+        </div>
+        <div class="q-text" id="studyQuestion">Đang tải dữ liệu...</div>
+        <div id="recallCover" class="hidden" style="margin-bottom:14px;">
+          <button class="primary" id="revealOptionsBtn">👁️ Hiện các đáp án (Space)</button>
+        </div>
+        <div class="options" id="studyOptions"></div>
+        <div class="feedback hidden" id="studyFeedback"></div>
+        <div class="fsrs-panel hidden" id="fsrsPanel">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <b>Đánh giá độ nhớ FSRS-5:</b>
+            <span class="hint">Phím tắt: <b>1</b> Quên · <b>2</b> Khó · <b>3 / Enter</b> Nhớ · <b>4</b> Rất dễ</span>
+          </div>
+          <div class="fsrs-grid" id="fsrsButtons"></div>
+        </div>
+        <div id="queueDoneBox" class="hidden" style="text-align:center; padding:18px 8px;">
+          <h3 style="margin-top:0;">🎉 Hoàn thành hàng đợi FSRS!</h3>
+          <p class="hint" id="queueDoneDesc">Bạn đã ôn hết các câu đến hạn và định mức câu mới hôm nay.</p>
+          <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:12px;">
+            <button class="primary" id="addMoreNewBtn">+10 câu mới</button>
+            <button id="unlimitedNewBtn">Mở khóa tất cả câu mới</button>
+            <button id="cramDoneBtn">⚡ Ôn sớm toàn bộ (Cram)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: EXAM -->
+    <section id="tab-exam" class="hidden">
+      <div class="card" id="examSetup">
+        <h2 style="margin-top:0;">Thi thử mô phỏng &amp; Đồng bộ FSRS</h2>
+        <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; margin-bottom:16px;">
+          <label>Số câu:
+            <select id="examCount">
+              <option value="30" selected>30 câu</option>
+              <option value="50">50 câu</option>
+              <option value="100">100 câu</option>
+              <option value="all">Tất cả (237)</option>
+            </select>
+          </label>
+          <label>Chuyên đề:
+            <select id="examCategory"><option value="all">Tất cả</option></select>
+          </label>
+          <label><input type="checkbox" id="examShuffleQ" checked /> Trộn câu hỏi</label>
+          <label><input type="checkbox" id="examShuffleOpt" checked /> Trộn đáp án</label>
+        </div>
+        <button class="primary" id="startExamBtn">🚀 Bắt đầu thi</button>
+      </div>
+
+      <div id="examActive" class="hidden">
+        <div class="card" style="margin-bottom:12px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+          <div>
+            <b id="examProgress">Câu 1/30</b>
+            <span class="badge blue" id="examTimer" style="margin-left:8px;">00:00</span>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="small" id="examCancelBtn">Hủy</button>
+            <button class="primary small" id="examSubmitBtn">✅ Nộp bài</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="q-header"><div class="q-meta" id="examMeta"></div></div>
+          <div class="q-text" id="examQuestion"></div>
+          <div class="options" id="examOptions"></div>
+          <div style="display:flex; gap:8px; margin-top:16px;">
+            <button id="examPrevBtn">← Trước</button>
+            <button class="primary" id="examNextBtn">Tiếp →</button>
+          </div>
+          <div class="exam-grid" id="examNavGrid"></div>
+        </div>
+      </div>
+
+      <div id="examResult" class="hidden">
+        <div class="card" style="margin-bottom:12px;">
+          <h2 style="margin-top:0;" id="examScoreTitle">Kết quả</h2>
+          <p id="examScoreSub"></p>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <button class="primary" id="pushExamToFsrsBtn">🧠 Gửi câu sai vào FSRS (ép ôn lại ngay)</button>
+            <button id="examWrongOnlyBtn">Chỉ hiện câu sai</button>
+            <button id="examNewBtn">🔄 Thi đề mới</button>
+          </div>
+        </div>
+        <div id="examReviewList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ANALYTICS -->
+    <section id="tab-analytics" class="hidden">
+      <div class="card" style="margin-bottom:12px;">
+        <h3 style="margin-top:0;">📈 Dự báo ôn tập 7 ngày tới</h3>
+        <div id="forecastChart"></div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0;">📚 Độ vững theo từng chuyên đề</h3>
+        <table class="cat-table">
+          <thead>
+            <tr><th>Chuyên đề</th><th>Số câu</th><th>Đã học</th><th>Độ nhớ TB (R)</th><th>Leech</th><th>Hành động</th></tr>
+          </thead>
+          <tbody id="catTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 4: LOOKUP & REVIEW -->
+    <section id="tab-lookup" class="hidden">
+      <div class="filters">
+        <input type="text" id="lookupSearch" placeholder="Tìm theo từ khóa, mã câu (Q015), hoặc số ảnh (012)..." />
+        <select id="lookupType">
+          <option value="questions">Ngân hàng câu hỏi sạch</option>
+          <option value="review">Mục cần đối chiếu (Review Needed)</option>
+        </select>
+      </div>
+      <div id="lookupList"></div>
+    </section>
+  </div>
+
+  <!-- ONBOARDING / SETTINGS MODAL -->
+  <div class="modal-backdrop" id="setupModal">
+    <div class="modal-box">
+      <h2 style="margin-top:0;" id="modalHeading">⚙️ Thiết lập học tập FSRS-5</h2>
+      <div class="form-row">
+        <label>Tên người học (không cần đăng nhập Google):</label>
+        <input type="text" id="cfgUser" placeholder="Ví dụ: Thuan, Minh, Lan..." />
+        <div class="hint" id="existingUsersHint" style="margin-top:4px;"></div>
+      </div>
+      <div class="form-row">
+        <label>Mục tiêu ghi nhớ (Desired Retention):</label>
+        <select id="cfgRetention">
+          <option value="0.90">90% — Chuẩn cân bằng</option>
+          <option value="0.92" selected>92% — Kỹ hơn ôn đại học (Khuyên dùng)</option>
+          <option value="0.95">95% — Siêu gắt (Học thuộc lòng tuyệt đối)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <label>Ngày thi dự kiến (tùy chọn — FSRS tự nén lịch trước ngày thi):</label>
+        <input type="date" id="cfgExamDate" />
+      </div>
+      <div class="form-row">
+        <label>Giới hạn câu mới mỗi ngày:</label>
+        <input type="number" id="cfgNewPerDay" min="5" max="300" value="30" />
+      </div>
+      <div class="form-row">
+        <label><input type="checkbox" id="cfgStrict" checked /> Học kỹ 2 bước cho câu mới (Strict Learning: trả lời đúng 2 lần mới lên Review)</label>
+      </div>
+      <div class="form-row" id="apiUrlRow">
+        <label>API Endpoint (Google Apps Script URL):</label>
+        <input type="text" id="cfgApiUrl" placeholder="Dán link Web App (/exec) vào đây" />
+      </div>
+      <div class="form-row" style="border-top:1px solid var(--border); padding-top:10px;">
+        <label>Link 1-click gửi cho bạn học chung (tự gắn API):</label>
+        <div style="display:flex; gap:8px;">
+          <input type="text" id="shareLinkBox" readonly style="flex:1; font-size:0.8rem;" />
+          <button class="small primary" id="copyShareBtn">📋 Copy</button>
+        </div>
+      </div>
+      <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-top:14px;">
+        <div style="display:flex; gap:6px;">
+          <button class="small" id="exportBackupBtn">⬇️ Xuất JSON</button>
+          <button class="small" id="importBackupBtn">⬆️ Nhập JSON</button>
+          <input type="file" id="importBackupFile" accept=".json" class="hidden" />
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="closeModalBtn">Đóng</button>
+          <button class="primary" id="saveSetupBtn">💾 Lưu &amp; Bắt đầu</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="fsrs.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
