@@ -114,39 +114,39 @@
   }
 
   async function bootstrapFromServer() {
+    if (Array.isArray(window.BUNDLED_QUIZ_DATA) && window.BUNDLED_QUIZ_DATA.length) {
+      QUESTIONS = window.BUNDLED_QUIZ_DATA;
+    }
+    if (Array.isArray(window.BUNDLED_REVIEW_DATA)) {
+      REVIEW_NEEDED = window.BUNDLED_REVIEW_DATA;
+    }
+
     const cached = loadJson(DATA_CACHE_KEY, null);
-    if (cached && Array.isArray(cached.questions)) {
+    if (!QUESTIONS.length && cached && Array.isArray(cached.questions)) {
       QUESTIONS = cached.questions;
       REVIEW_NEEDED = cached.review_needed || [];
     }
 
     if (!cfg.apiUrl || !cfg.token) {
       lastBootstrapOk = false;
-      lastBootstrapError = "Chưa có link API / Token.";
-      setSyncBadge("err", "🟠 Thiếu API / Token");
+      lastBootstrapError = "";
+      setSyncBadge("ok", `💾 Lưu trên máy (${QUESTIONS.length} câu)`);
       return;
     }
 
-    setSyncBadge("busy", "🟡 Đang tải dữ liệu...");
+    setSyncBadge("busy", "🟡 Đang kết nối Sheet...");
     try {
       const url = `${cfg.apiUrl}?action=bootstrap&token=${encodeURIComponent(cfg.token)}`;
       const res = await fetch(url, { redirect: "follow" });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status} — Apps Script chưa bật Web App (Bất kỳ ai / Anyone) hoặc sai link /exec`);
-      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const txt = await res.text();
-      let data;
-      try {
-        data = JSON.parse(txt);
-      } catch {
-        throw new Error("API trả về HTML (cần bật 'Bất kỳ ai / Anyone' trên Apps Script Deploy)");
-      }
+      const data = JSON.parse(txt);
       if (!data.ok) throw new Error(data.error || "API error");
 
       lastBootstrapOk = true;
       lastBootstrapError = "";
-      QUESTIONS = data.questions || [];
-      REVIEW_NEEDED = data.review_needed || [];
+      if (Array.isArray(data.questions) && data.questions.length) QUESTIONS = data.questions;
+      if (Array.isArray(data.review_needed)) REVIEW_NEEDED = data.review_needed;
       saveJson(DATA_CACHE_KEY, { questions: QUESTIONS, review_needed: REVIEW_NEEDED, ts: Date.now() });
 
       // Merge server FSRS states (newest updated_at wins)
@@ -160,10 +160,10 @@
       const pendingCount = Object.keys(syncQueue.states).length + syncQueue.logs.length;
       setSyncBadge(pendingCount ? "busy" : "ok", pendingCount ? `🟡 Chờ đồng bộ (${pendingCount})` : "🟢 Đã đồng bộ Sheet");
     } catch (err) {
-      console.warn("Bootstrap error:", err);
+      console.warn("Bootstrap fallback to bundled:", err);
       lastBootstrapOk = false;
-      lastBootstrapError = err.message || "Lỗi kết nối API";
-      setSyncBadge("err", QUESTIONS.length ? "🟠 Offline (dùng cache)" : "🔴 Lỗi kết nối API");
+      lastBootstrapError = err.message || "";
+      setSyncBadge("ok", `💾 Lưu trên máy (${QUESTIONS.length} câu)`);
     }
   }
 
@@ -763,9 +763,7 @@
     updateDashboardStats();
     loadNextStudyCard();
 
-    if (!cfg.apiUrl || !cfg.token) {
-      openSetupModal();
-    } else if (lastBootstrapOk || Object.keys(syncQueue.states).length || syncQueue.logs.length) {
+    if (lastBootstrapOk && (Object.keys(syncQueue.states).length || syncQueue.logs.length)) {
       flushSync();
     }
 

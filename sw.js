@@ -1,8 +1,9 @@
-const CACHE_NAME = "as-quiz-fsrs-v3";
+const CACHE_NAME = "as-quiz-fsrs-v4";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./quiz_data.js",
   "./fsrs.js",
   "./app.js",
   "./manifest.json"
