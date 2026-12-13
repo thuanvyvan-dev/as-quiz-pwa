@@ -754,9 +754,20 @@
   async function boot() {
     parseHashParams();
     cfg.userId = "Vỹ";
+    saveJson(CFG_KEY, cfg);
     if (cfg.dark) document.body.classList.add("dark");
     loadLocalUserState();
     document.getElementById("userBadge").textContent = "👤 Vỹ";
+
+    if (Array.isArray(window.BUNDLED_QUIZ_DATA) && window.BUNDLED_QUIZ_DATA.length) {
+      QUESTIONS = window.BUNDLED_QUIZ_DATA;
+    }
+    if (Array.isArray(window.BUNDLED_REVIEW_DATA)) {
+      REVIEW_NEEDED = window.BUNDLED_REVIEW_DATA;
+    }
+    populateCategories();
+    updateDashboardStats();
+    loadNextStudyCard();
 
     await bootstrapFromServer();
     populateCategories();
@@ -765,10 +776,6 @@
 
     if (lastBootstrapOk && (Object.keys(syncQueue.states).length || syncQueue.logs.length)) {
       flushSync();
-    }
-
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
   }
 

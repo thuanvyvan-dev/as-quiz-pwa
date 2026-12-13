@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Aviation Quiz FSRS-5</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <div class="app">
@@ -224,8 +224,16 @@
     </div>
   </div>
 
-  <script src="quiz_data.js"></script>
-  <script src="fsrs.js"></script>
-  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => {});
+    }
+    if ("caches" in window) {
+      caches.keys().then(ks => ks.forEach(k => caches.delete(k))).catch(() => {});
+    }
+  </script>
+  <script src="quiz_data.js?v=5"></script>
+  <script src="fsrs.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
