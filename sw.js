@@ -1,4 +1,4 @@
-const CACHE_NAME = "as-quiz-fsrs-v2";
+const CACHE_NAME = "as-quiz-fsrs-v3";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -28,6 +28,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((res) => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
